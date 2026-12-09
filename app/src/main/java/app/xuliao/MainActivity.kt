@@ -22,7 +22,7 @@ import java.io.File
 
 /**
  * 独立版：App 自带一个只监听 127.0.0.1 的本地服务，
- * WebView 加载 http://127.0.0.1:随机端口/，页面里的 /api/* 由本地服务转发到 DeepSeek。
+ * WebView 加载 http://127.0.0.1:随机端口/，页面里的 /api/ 请求由本地服务转发到 DeepSeek。
  * 不依赖电脑、不依赖公网、不需要任何账号。
  */
 class MainActivity : AppCompatActivity() {

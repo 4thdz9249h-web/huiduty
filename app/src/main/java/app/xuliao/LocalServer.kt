@@ -15,10 +15,10 @@ import javax.net.ssl.HttpsURLConnection
 /**
  * 只监听 127.0.0.1 的极简 HTTP 服务：
  *   - 静态文件从 assets/www 里取
- *   - /api/* 原样转发到 DeepSeek，并把响应流式写回
+ *   - 以 /api/ 开头的请求原样转发到 DeepSeek，并把响应流式写回
  *
  * 为什么需要它：浏览器不允许网页直接请求 api.deepseek.com（没有 CORS 头）。
- * 页面从 http://127.0.0.1:PORT 加载，再请求同源的 /api/*，就不存在跨域问题。
+ * 页面从 http://127.0.0.1:PORT 加载，再请求同源的 /api/ 路径，就不存在跨域问题。
  */
 class LocalServer(private val port: Int, private val assets: AssetManager) : Thread("xuliao-server") {
 
@@ -36,11 +36,13 @@ class LocalServer(private val port: Int, private val assets: AssetManager) : Thr
 
     override fun run() {
         while (running) {
-            val client = try {
-                serverSocket.accept()
+            val client: Socket
+            try {
+                client = serverSocket.accept()
             } catch (e: Exception) {
-                null
-            } ?: continue
+                if (!running) break
+                continue
+            }
 
             Thread {
                 try {
