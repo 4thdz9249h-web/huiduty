@@ -3,97 +3,249 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>续聊 · 环境自检</title>
-<style>
-  :root {
-    --bg: #f4f5f7;
-    --card: #ffffff;
-    --text: #17181c;
-    --muted: #6b7280;
-    --line: #e5e7eb;
-    --accent: #4f46e5;
-    --ok: #059669;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #0f1115; --card: #171a21; --text: #e8eaed; --muted: #9aa1ad; --line: #262b35; --accent: #8b8cf7; --ok: #34d399; }
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    min-height: 100vh;
-    display: grid;
-    place-items: center;
-    padding: 28px 20px calc(28px + env(safe-area-inset-bottom));
-    background: var(--bg);
-    color: var(--text);
-    font: 15px/1.65 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
-    -webkit-font-smoothing: antialiased;
-  }
-  .card {
-    width: 100%;
-    max-width: 460px;
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 18px;
-    padding: 26px 22px 22px;
-    box-shadow: 0 18px 40px -24px rgba(16, 24, 40, .35);
-  }
-  .logo {
-    width: 58px; height: 58px;
-    border-radius: 16px;
-    display: grid; place-items: center;
-    background: linear-gradient(140deg, var(--accent), #7c6cf6);
-    color: #fff; font-size: 28px; font-weight: 700;
-    margin-bottom: 16px;
-  }
-  h1 { font-size: 20px; margin: 0 0 6px; }
-  h1 .tick { color: var(--ok); }
-  .sub { margin: 0 0 18px; color: var(--muted); font-size: 13.5px; }
-  ul { list-style: none; margin: 0 0 18px; padding: 0; border-top: 1px solid var(--line); }
-  li {
-    display: flex; justify-content: space-between; gap: 12px;
-    padding: 9px 0; border-bottom: 1px solid var(--line);
-    font-size: 13px;
-  }
-  li span:first-child { color: var(--muted); flex: none; }
-  li span:last-child { text-align: right; overflow-wrap: anywhere; }
-  .next {
-    margin: 0; padding: 12px 14px;
-    background: color-mix(in srgb, var(--accent) 8%, transparent);
-    border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
-    border-radius: 11px;
-    font-size: 12.5px; color: var(--muted);
-  }
-  code { font-family: ui-monospace, Consolas, monospace; font-size: .92em; }
-</style>
+<title>续聊 · 本地工作台</title>
+<meta name="description" content="在浏览器本地导入 DeepSeek 导出的聊天记录 ZIP/JSON，还原对话与分支，在原对话里接着聊。">
+<link rel="stylesheet" href="assets/style.css">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#4f46e5">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="续聊">
+<meta name="format-detection" content="telephone=no">
+<link rel="icon" href="assets/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
 </head>
 <body>
-  <div class="card">
-    <div class="logo">续</div>
-    <h1>构建成功 <span class="tick">✓</span></h1>
-    <p class="sub">这个页面跑在 Android WebView 里，说明 Gradle、SDK、资源打包、JS 引擎全部正常。</p>
-    <ul id="facts"></ul>
-    <p class="next">下一步会把 <code>serve.py</code> 的静态服务 + <code>/api</code> 代理移植进 App，界面就换成完整的续聊工作台（导入导出包、分支、图片、余额都保留）。</p>
+
+<header class="topbar">
+  <button class="btn icon menu-btn" id="btnMenu" title="对话列表" aria-label="对话列表">☰</button>
+  <div class="brand">
+    <span class="logo">续</span>
+    <div>
+      <h1>续聊 · 本地工作台</h1>
+      <p>导入 DeepSeek 导出包，在原对话里接着聊 —— 文件不离开你的电脑</p>
+    </div>
   </div>
+  <div class="actions">
+    <span class="badge" id="modeBadge" title="当前回复方式">离线模拟</span>
+    <button class="balance" id="balanceBtn" hidden title="API 余额，点击刷新">¥ --</button>
+    <a class="btn" id="btnTopUp" href="https://platform.deepseek.com/top_up" target="_blank" rel="noopener" hidden>充值</a>
+    <button class="btn primary" id="btnImport">导入导出包</button>
+    <button class="btn" id="btnSettings">设置</button>
+    <button class="btn icon" id="btnMore" title="更多操作" aria-label="更多操作">⋯</button>
+  </div>
+</header>
 
-<script>
-  function safe(fn) {
-    try { return fn() || '—'; } catch (e) { return '—'; }
-  }
-  var bridge = window.AndroidBridge;
+<main class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="search">
+      <button class="btn primary new-chat" id="btnNewChat">＋ 新对话</button>
+      <input id="search" type="search" placeholder="搜索对话标题或内容…" autocomplete="off">
+    </div>
 
-  var rows = [
-    ['应用版本', function () { return bridge ? bridge.appVersion() : '（浏览器里打开，无桥）'; }],
-    ['Android', function () { return bridge ? bridge.androidVersion() : navigator.userAgent; }],
-    ['WebView', function () { return bridge ? bridge.webviewVersion() : '—'; }],
-    ['设备', function () { return bridge ? bridge.device() : '—'; }],
-    ['屏幕', function () { return window.screen.width + '×' + window.screen.height + ' @' + window.devicePixelRatio + 'x'; }],
-    ['JS 桥', function () { return bridge ? '已连接 ✓' : '未连接'; }],
-  ];
+    <div class="batch-bar" id="batchBar" hidden>
+      <label><input type="checkbox" id="batchAll"> 全选</label>
+      <span id="batchCount">已选 0</span>
+      <span class="spacer"></span>
+      <button class="mini danger" id="btnBatchDelete" disabled>删除</button>
+      <button class="mini" id="btnBatchExit">退出</button>
+    </div>
 
-  document.getElementById('facts').innerHTML = rows.map(function (row) {
-    return '<li><span>' + row[0] + '</span><span>' + safe(row[1]) + '</span></li>';
-  }).join('');
-</script>
+    <div class="conv-list" id="convList" role="listbox" aria-label="对话列表"></div>
+    <footer class="side-foot">
+      <span id="stats">还没有对话</span>
+      <span class="foot-actions">
+        <button class="link" id="btnBatch">批量</button>
+        <button class="link" id="btnSample">载入示例</button>
+      </span>
+    </footer>
+  </aside>
+
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+
+  <section class="chat" id="chat">
+    <div class="empty" id="emptyState">
+      <div class="big">🗂️</div>
+      <h2>把 DeepSeek 的导出包丢进来</h2>
+      <p>支持官方导出的 ZIP 或里面的 <code>conversations.json</code>，也支持直接粘贴的聊天文本。<br>全部在浏览器本地解析，不上传任何服务器。</p>
+      <div class="kbd-hint">
+        <span class="kbd">DeepSeek → 设置 → 数据 → 导出数据</span>
+        <span class="kbd">拖拽 ZIP 到这里</span>
+      </div>
+    </div>
+
+    <div class="chat-head" id="chatHead" hidden>
+      <div class="info">
+        <h2 id="chatTitle">—</h2>
+        <p class="meta" id="chatMeta">—</p>
+      </div>
+      <button class="btn ghost" id="btnCopyMd" title="把整段对话复制成 Markdown">复制全文</button>
+      <button class="btn ghost" id="btnDownloadMd" title="导出该对话为 .md 文件">导出 .md</button>
+    </div>
+
+    <div class="messages" id="messages" hidden></div>
+
+    <div class="composer" id="composer" hidden>
+      <div class="inner">
+        <div class="composer-box">
+          <div class="attach" id="attachBar" hidden>
+            <div class="attach-list" id="attachList"></div>
+            <div class="attach-foot">
+              <span class="attach-meta" id="attachMeta"></span>
+              <button class="mini" id="btnAttachClear" type="button">全部移除</button>
+            </div>
+          </div>
+          <textarea id="input" rows="2" placeholder="接着这段对话说点什么…（Enter 发送，Shift + Enter 换行）"></textarea>
+          <div class="row">
+            <button class="tool-btn" id="btnImage" type="button" title="添加图片（截图/照片，走 deepseek-flash 视觉模型）">🖼 图片</button>
+            <select id="modelSel" title="模型">
+              <option value="deepseek-chat">deepseek-chat</option>
+              <option value="deepseek-reasoner">deepseek-reasoner</option>
+              <option value="deepseek-flash">deepseek-flash（视觉）</option>
+            </select>
+            <span class="hint" id="ctxHint"></span>
+            <span class="spacer"></span>
+            <span class="hint" id="sendHint">未配置 API Key，将以模拟方式回复</span>
+            <button class="send" id="btnSend">发送</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="dropmask" id="dropmask">松开即可导入这个文件</div>
+<div class="lightbox" id="lightbox" hidden>
+  <img id="lightboxImg" alt="图片">
+  <button class="lightbox-close" id="lightboxClose" type="button" aria-label="关闭">×</button>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<!-- 设置 -->
+<dialog id="dlgSettings">
+  <header>
+    <h3>设置</h3>
+    <p>API Key 只保存在你这台机器的浏览器里，不会发往别处。</p>
+  </header>
+  <div class="content">
+    <div class="field">
+      <label for="setKey">DeepSeek API Key（留空 = 离线模拟模式）</label>
+      <input id="setKey" type="password" placeholder="sk-…" autocomplete="off" spellcheck="false">
+      <span class="note">在 <a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener">platform.deepseek.com</a> 创建。保存后仅存于 localStorage。</span>
+    </div>
+    <div class="field">
+      <label for="setBase">API 地址</label>
+      <input id="setBase" type="text" placeholder="/api" spellcheck="false">
+      <span class="note">保持 <code>/api</code> = 走本地代理（推荐，浏览器不会拦）。填 <code>https://api.deepseek.com</code> 直连会被跨域拦截。</span>
+    </div>
+    <div class="field">
+      <label for="setCtx">每次带上的历史上下文上限（字符）</label>
+      <input id="setCtx" type="number" min="1000" step="1000" value="60000">
+      <span class="note">从最近的消息往前取，直到达到这个上限；太长会被 API 拒绝。</span>
+    </div>
+    <div class="field">
+      <label for="setTimeout">请求超时（秒）</label>
+      <input id="setTimeout" type="number" min="10" step="10" value="120">
+    </div>
+    <div class="field">
+      <label>头像</label>
+      <div class="avatar-row">
+        <div class="avatar-pick">
+          <span class="avatar-prev" id="previewMe">你</span>
+          <button class="mini" id="btnPickMe" type="button">我的</button>
+        </div>
+        <div class="avatar-pick">
+          <span class="avatar-prev" id="previewAi">DS</span>
+          <button class="mini" id="btnPickAi" type="button">DeepSeek</button>
+        </div>
+        <button class="mini" id="btnResetAvatars" type="button">恢复默认</button>
+      </div>
+      <span class="note">选图后自动裁成方形小头像，只存在本机浏览器里。</span>
+      <div class="avatar-size-row">
+        <label for="setAvatarSize" style="font-size:12.5px;color:var(--muted)">头像大小</label>
+        <select id="setAvatarSize">
+          <option value="32">小 32</option>
+          <option value="40">中 40</option>
+          <option value="48">大 48</option>
+          <option value="56">特大 56</option>
+        </select>
+      </div>
+      <input type="file" id="avatarInputMe" accept="image/*" hidden>
+      <input type="file" id="avatarInputAi" accept="image/*" hidden>
+    </div>
+    <div class="field">
+      <label>连接自检</label>
+      <button class="btn" id="btnTestApi" type="button">测试本地代理 → DeepSeek</button>
+      <span class="note" id="apiTestOut">用小请求和大请求各探一次，能看出是「不通」还是「大请求被链路掐断」。</span>
+    </div>
+  </div>
+  <footer>
+    <button class="btn" data-close>取消</button>
+    <button class="btn primary" id="btnSaveSettings">保存</button>
+  </footer>
+</dialog>
+
+<!-- 更多 -->
+<dialog id="dlgMore">
+  <header>
+    <h3>更多操作</h3>
+    <p>数据都在本机，可随时备份或清空。</p>
+  </header>
+  <div class="content" style="gap:10px">
+    <a class="btn" id="btnTopUp2" href="https://platform.deepseek.com/top_up" target="_blank" rel="noopener">充值 / 查看用量</a>
+    <button class="btn" id="btnBackup">备份全部对话（下载 .json）</button>
+    <button class="btn" id="btnRestore">从备份恢复…</button>
+    <button class="btn" id="btnDiag">结构诊断 / 解析日志</button>
+    <button class="btn" id="btnPasteImport">粘贴聊天文本导入</button>
+    <button class="btn danger" id="btnClear">清空本地全部数据</button>
+    <p class="note" style="margin:0;font-size:12px;color:var(--muted)" id="storageNote"></p>
+  </div>
+  <footer><button class="btn" data-close>关闭</button></footer>
+</dialog>
+
+<!-- 诊断 -->
+<dialog id="dlgDiag">
+  <header>
+    <h3>结构诊断</h3>
+    <p>列出每次导入时识别到的东西，解析失败时可以对照。</p>
+  </header>
+  <div class="content"><div class="diag" id="diagOut">（还没有记录）</div></div>
+  <footer><button class="btn" data-close>关闭</button></footer>
+</dialog>
+
+<!-- 粘贴导入 -->
+<dialog id="dlgPaste">
+  <header>
+    <h3>粘贴聊天文本导入</h3>
+    <p>把从分享页复制的对话贴进来，自动识别「用户 / AI」分段。</p>
+  </header>
+  <div class="content">
+    <div class="field">
+      <label for="pasteTitle">对话标题</label>
+      <input id="pasteTitle" type="text" placeholder="未命名对话">
+    </div>
+    <div class="field">
+      <label for="pasteText">聊天内容</label>
+      <textarea id="pasteText" rows="12" style="width:100%;padding:8px 10px;border:1px solid var(--line-strong);border-radius:9px;background:var(--panel-2);outline:none;font-size:13px;resize:vertical" placeholder="用户：……&#10;AI：……"></textarea>
+      <span class="note">识别规则：以「用户/你/User/Human」开头的段落算提问，其余算回复；识别不到就整段当作一条提问。</span>
+    </div>
+  </div>
+  <footer>
+    <button class="btn" data-close>取消</button>
+    <button class="btn primary" id="btnDoPaste">导入</button>
+  </footer>
+</dialog>
+
+<input type="file" id="fileInput" accept=".zip,.json,application/zip,application/json" multiple hidden>
+<input type="file" id="imageInput" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
+<input type="file" id="restoreInput" accept=".json,application/json" hidden>
+
+<script src="src/zip.js"></script>
+<script src="src/parse.js"></script>
+<script src="src/store.js"></script>
+<script src="src/api.js"></script>
+<script src="src/sample.js"></script>
+<script src="src/app.js"></script>
 </body>
 </html>
