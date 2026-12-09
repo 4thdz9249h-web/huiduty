@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>续聊 · 环境自检</title>
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --card: #ffffff;
+    --text: #17181c;
+    --muted: #6b7280;
+    --line: #e5e7eb;
+    --accent: #4f46e5;
+    --ok: #059669;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1115; --card: #171a21; --text: #e8eaed; --muted: #9aa1ad; --line: #262b35; --accent: #8b8cf7; --ok: #34d399; }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 28px 20px calc(28px + env(safe-area-inset-bottom));
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.65 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .card {
+    width: 100%;
+    max-width: 460px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 26px 22px 22px;
+    box-shadow: 0 18px 40px -24px rgba(16, 24, 40, .35);
+  }
+  .logo {
+    width: 58px; height: 58px;
+    border-radius: 16px;
+    display: grid; place-items: center;
+    background: linear-gradient(140deg, var(--accent), #7c6cf6);
+    color: #fff; font-size: 28px; font-weight: 700;
+    margin-bottom: 16px;
+  }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  h1 .tick { color: var(--ok); }
+  .sub { margin: 0 0 18px; color: var(--muted); font-size: 13.5px; }
+  ul { list-style: none; margin: 0 0 18px; padding: 0; border-top: 1px solid var(--line); }
+  li {
+    display: flex; justify-content: space-between; gap: 12px;
+    padding: 9px 0; border-bottom: 1px solid var(--line);
+    font-size: 13px;
+  }
+  li span:first-child { color: var(--muted); flex: none; }
+  li span:last-child { text-align: right; overflow-wrap: anywhere; }
+  .next {
+    margin: 0; padding: 12px 14px;
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+    border-radius: 11px;
+    font-size: 12.5px; color: var(--muted);
+  }
+  code { font-family: ui-monospace, Consolas, monospace; font-size: .92em; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="logo">续</div>
+    <h1>构建成功 <span class="tick">✓</span></h1>
+    <p class="sub">这个页面跑在 Android WebView 里，说明 Gradle、SDK、资源打包、JS 引擎全部正常。</p>
+    <ul id="facts"></ul>
+    <p class="next">下一步会把 <code>serve.py</code> 的静态服务 + <code>/api</code> 代理移植进 App，界面就换成完整的续聊工作台（导入导出包、分支、图片、余额都保留）。</p>
+  </div>
+
+<script>
+  function safe(fn) {
+    try { return fn() || '—'; } catch (e) { return '—'; }
+  }
+  var bridge = window.AndroidBridge;
+
+  var rows = [
+    ['应用版本', function () { return bridge ? bridge.appVersion() : '（浏览器里打开，无桥）'; }],
+    ['Android', function () { return bridge ? bridge.androidVersion() : navigator.userAgent; }],
+    ['WebView', function () { return bridge ? bridge.webviewVersion() : '—'; }],
+    ['设备', function () { return bridge ? bridge.device() : '—'; }],
+    ['屏幕', function () { return window.screen.width + '×' + window.screen.height + ' @' + window.devicePixelRatio + 'x'; }],
+    ['JS 桥', function () { return bridge ? '已连接 ✓' : '未连接'; }],
+  ];
+
+  document.getElementById('facts').innerHTML = rows.map(function (row) {
+    return '<li><span>' + row[0] + '</span><span>' + safe(row[1]) + '</span></li>';
+  }).join('');
+</script>
+</body>
+</html>
